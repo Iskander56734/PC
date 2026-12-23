@@ -8,6 +8,7 @@ import urllib.parse
 import urllib.request
 import flet as ft
 import flet.canvas as cv
+import flet_webview as fwv
 
 SUPABASE_URL = "https://nfcnyripxpipisgwnask.supabase.co"
 SUPABASE_KEY = "sb_publishable_eF-OQNVeq0QuyVayEADl5w_zgX2CiB0"
@@ -117,6 +118,7 @@ def sb_req(endpoint: str, method: str = "GET", data=None, headers=None):
 
 
 async def main(page: ft.Page):
+    
     page.title = "PC Overclock Online"
     page.theme_mode = ft.ThemeMode.DARK
     page.bgcolor = "#12151E"
@@ -230,17 +232,18 @@ async def main(page: ft.Page):
                           on_click=lambda e: do_auth(True)),
             ], spacing=8),
         ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, alignment=ft.MainAxisAlignment.CENTER, spacing=12),
-        expand=True, padding=20
+        expand=True, padding=20,
     )
 
     # --- 3D-РЕНДЕР ПК ---
 # --- ИНТЕРАКТИВНЫЙ 3D-ПК (КАК В BLENDER) ---
-    pc_webview = ft.WebView(
+    pc_webview = fwv.WebView(
         url="viewer.html",
         width=275,
         height=215,
         expand=True,
     )
+
 
     pc_box = ft.Container(
         content=pc_webview,
@@ -252,10 +255,11 @@ async def main(page: ft.Page):
         clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
     )
 
-def render_pc():
-    t = state["temp"]
-    col = "#475569" if state["boom"] else ("#38BDF8" if t < 75 else ("#F59E0B" if t < 92 else "#EF4444"))
-    pc_box.border = ft.Border.all(2 if t >= 92 else 1.5, col)
+    def render_pc():
+        t = state["temp"]
+        col = "#475569" if state["boom"] else ("#38BDF8" if t < 75 else ("#F59E0B" if t < 92 else "#EF4444"))
+        pc_box.border = ft.Border.all(2 if t >= 92 else 1.5, col)
+
 
     def explode(reason):
         state["boom"] = True
