@@ -653,9 +653,3 @@ def render_pc():
         await asyncio.sleep(dt)
 
 ft.run(main, assets_dir="assets")
-
-
-ft.run(main, assets_dir="assets")
-
-
-ft.run(main, assets_dir="assets")
