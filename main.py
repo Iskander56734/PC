@@ -10,8 +10,8 @@ import flet as ft
 import flet.canvas as cv
 
 # Вставь свои данные из Supabase -> Project Settings -> API
-SUPABASE_URL = "https://supabase.co"
-SUPABASE_KEY = ""
+SUPABASE_URL = "https://nfcnyripxpipisgwnask.supabase.co/rest/v1/"
+SUPABASE_KEY = "sb_publishable_eF-OQNVeq0QuyVayEADl5w_zgX2CiB0"
 
 PARTS = {
     "CPU": [
