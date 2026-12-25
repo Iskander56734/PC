@@ -1,7 +1,12 @@
 import asyncio
+import functools
 import hashlib
+import http.server
 import json
+import os
 import random
+import socketserver
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -9,11 +14,6 @@ import urllib.request
 import flet as ft
 import flet.canvas as cv
 import flet_webview as fwv
-import functools
-import http.server
-import os
-import socketserver
-import threading
 
 SUPABASE_URL = "https://nfcnyripxpipisgwnask.supabase.co"
 SUPABASE_KEY = "sb_publishable_eF-OQNVeq0QuyVayEADl5w_zgX2CiB0"
@@ -84,10 +84,19 @@ PARTS = {
 
 SLOT_LABELS = {"GPU": "Видеокарта", "CPU": "Процессор", "COOLER": "Охлаждение", "PSU": "Блок питания"}
 
+def start_assets_server():
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    assets_path = os.path.join(base_dir, "assets")
+    if not os.path.exists(assets_path):
+        assets_path = os.path.join(os.path.dirname(base_dir), "assets")
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=assets_path)
+    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return port
 
 def hash_pass(pwd: str) -> str:
     return hashlib.sha256(pwd.encode("utf-8")).hexdigest()
-
 
 def get_cond(wear: float):
     if wear >= 85:
@@ -98,10 +107,9 @@ def get_cond(wear: float):
         return "Изношена", "#F97316"
     return "Сломана!", "#EF4444"
 
-
 def sb_req(endpoint: str, method: str = "GET", data=None, headers=None):
     if not SUPABASE_URL or not SUPABASE_KEY:
-        return {"_error": "Вставь SUPABASE_KEY в 13-ю строку кода!"}
+        return {"_error": "Вставь SUPABASE_KEY в 18-ю строку кода!"}
     url = f"{SUPABASE_URL.rstrip('/')}/rest/v1/{endpoint}"
     body = json.dumps(data).encode("utf-8") if data is not None else None
     req = urllib.request.Request(url, data=body, method=method)
@@ -121,18 +129,7 @@ def sb_req(endpoint: str, method: str = "GET", data=None, headers=None):
     except Exception as e:
         return {"_error": f"Нет сети: {e}"}
 
-def start_assets_server():
-    assets_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=assets_path)
-    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
-    port = httpd.server_address[1]
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    return port
-
-
-
 async def main(page: ft.Page):
-    
     page.title = "PC Overclock Online"
     page.theme_mode = ft.ThemeMode.DARK
     page.bgcolor = "#12151E"
@@ -249,29 +246,27 @@ async def main(page: ft.Page):
         expand=True, padding=20,
     )
 
-    # --- 3D-РЕНДЕР ПК ---
-# --- ИНТЕРАКТИВНЫЙ 3D-ПК (КАК В BLENDER) ---
-    # --- 3D-ПК (WebView на телефоне, 3D-рендер на Windows) ---
+    # --- 3D-ПК ---
     if page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS):
         port = start_assets_server()
         pc_view = fwv.WebView(
             url=f"http://127.0.0.1:{port}/viewer.html",
-            width=275,
-            height=215,
+            width=265,
+            height=200,
             expand=True,
         )
     else:
         pc_view = ft.Image(
             src="pc_case.png",
-            width=265,
-            height=205,
+            width=260,
+            height=195,
             fit=ft.BoxFit.CONTAIN,
         )
 
     pc_box = ft.Container(
         content=pc_view,
-        width=275,
-        height=215,
+        width=265,
+        height=200,
         alignment=ft.Alignment.CENTER,
         border_radius=14,
         bgcolor="#161B26",
@@ -284,22 +279,12 @@ async def main(page: ft.Page):
         col = "#475569" if state["boom"] else ("#38BDF8" if t < 75 else ("#F59E0B" if t < 92 else "#EF4444"))
         pc_box.border = ft.Border.all(2 if t >= 92 else 1.5, col)
 
-
     def explode(reason):
         state["boom"] = True
         for s in ("CPU", "GPU", "PSU"):
             it = eq_item(s)
             it["wear"] = max(0.0, it["wear"] - random.uniform(35, 65))
         save_cloud()
-        for _ in range(50):
-            state["fx"].append([
-                137 + random.uniform(-40, 40),
-                107 + random.uniform(-30, 30),
-                random.uniform(-150, 150),
-                random.uniform(-150, 150),
-                random.uniform(0.6, 1.4),
-                random.uniform(2, 5),
-            ])
 
     # --- ШКАЛЫ И СТАТИСТИКА ---
     t_fill = ft.Container(width=12, height=30, bgcolor="#10B981", border_radius=6)
@@ -310,12 +295,9 @@ async def main(page: ft.Page):
     def gauge(title, fill, txt):
         return ft.Column([
             ft.Text(title, size=11, color="#94A3B8"),
-            ft.Container(
-                content=fill, width=12, height=145, bgcolor="#1E293B",
-                border_radius=6, alignment=ft.Alignment.BOTTOM_CENTER,
-            ),
+            ft.Container(content=fill, width=12, height=135, bgcolor="#1E293B", border_radius=6, alignment=ft.Alignment.BOTTOM_CENTER),
             txt,
-        ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=5)
+        ], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=4)
 
     lbl_badge = ft.Text("👤 Игрок", size=12, color="#38BDF8", weight=ft.FontWeight.BOLD)
     lbl_money = ft.Text("$150", size=16, weight=ft.FontWeight.BOLD)
@@ -327,13 +309,12 @@ async def main(page: ft.Page):
         state["user"], state["money"] = "", 150.0
         state["inv"], state["eq"] = def_inv(), {"CPU": "c0", "GPU": "g0", "COOLER": "o0", "PSU": "p0"}
         page.controls.clear()
-        page.add(auth_view)
+        page.add(ft.SafeArea(content=auth_view, expand=True))
         page.update()
 
     stats_bar = ft.Container(
         content=ft.Column([
-            ft.Row([lbl_badge, ft.TextButton("Выйти", on_click=do_logout, style=ft.ButtonStyle(padding=0))],
-                   alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
+            ft.Row([lbl_badge, ft.TextButton("Выйти", on_click=do_logout, style=ft.ButtonStyle(padding=0))], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
             ft.Row([
                 ft.Column([ft.Text("Баланс", size=10, color="#94A3B8"), lbl_money], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=1),
                 ft.Column([ft.Text("Хешрейт", size=10, color="#94A3B8"), lbl_hash], horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=1),
@@ -484,7 +465,7 @@ async def main(page: ft.Page):
         ft.Row([pc_box, gauge("Темп.", t_fill, lbl_t), gauge("БП", p_fill, lbl_p)], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
         ft.Row([ft.Text("Разгон:", size=12, color="#94A3B8"), sl_oc, lbl_oc]),
         dd_slot,
-        ft.Text("Твой инвентарь:", size=11, color="#94A3B8"), inv_col,
+        ft.Text("Твой инвентарь (сними деталь, чтобы продать):", size=11, color="#94A3B8"), inv_col,
         ft.Text("Магазин новых деталей:", size=11, color="#94A3B8"), shop_row,
         ft.Row([ft.Container(content=btn_act, expand=True)]),
     ], scroll=ft.ScrollMode.AUTO, spacing=6, expand=True)
@@ -577,8 +558,7 @@ async def main(page: ft.Page):
         top_col,
     ], expand=True)
 
-    # --- НАВИГАЦИЯ ---
-    # --- НАВИГАЦИЯ ---
+    # --- НАВИГАЦИЯ СВЕРХУ ---
     body = ft.Container(content=tab_build, expand=True)
 
     def go_tab(idx):
@@ -593,15 +573,17 @@ async def main(page: ft.Page):
             body.content = tab_top
         page.update()
 
+    nav_row = ft.Row([
+        ft.Button(content=ft.Text("🖥 Сборка", size=12), expand=True, on_click=lambda e: go_tab(0)),
+        ft.Button(content=ft.Text("🛒 Рынок", size=12), expand=True, on_click=lambda e: go_tab(1)),
+        ft.Button(content=ft.Text("🏆 Топ", size=12), expand=True, on_click=lambda e: go_tab(2)),
+    ], spacing=6)
+
     app_view = ft.SafeArea(
         content=ft.Column([
             stats_bar,
+            nav_row,
             body,
-            ft.Row([
-                ft.Button(content=ft.Text("🖥 Сборка", size=12), expand=True, on_click=lambda e: go_tab(0)),
-                ft.Button(content=ft.Text("🛒 Рынок", size=12), expand=True, on_click=lambda e: go_tab(1)),
-                ft.Button(content=ft.Text("🏆 Топ", size=12), expand=True, on_click=lambda e: go_tab(2)),
-            ], spacing=6),
         ], expand=True, spacing=6),
         expand=True,
     )
@@ -637,13 +619,6 @@ async def main(page: ft.Page):
                 ci["wear"] = max(0.0, ci["wear"] - wr)
                 gi["wear"] = max(0.0, gi["wear"] - wr * 1.2)
 
-                if (state["temp"] > 84 or state["psu"] > 0.95) and random.random() < 0.4:
-                    state["fx"].append([
-                        random.uniform(50, 210), random.uniform(45, 175),
-                        random.uniform(-35, 35), random.uniform(-60, -20),
-                        0.8, random.uniform(1.5, 3.0),
-                    ])
-
                 if state["temp"] >= 105.0 or state["psu"] >= 1.15:
                     rsn = "ПЕРЕГРЕВ" if state["temp"] >= 105.0 else "СГОРЕЛ БП"
                     explode(rsn)
@@ -653,24 +628,17 @@ async def main(page: ft.Page):
                 state["temp"] = max(28.0, state["temp"] - 12 * dt)
                 state["psu"], th, inc = 0.0, 0.0, 0.0
 
-            for p in state["fx"][:]:
-                p[0] += p[2] * dt
-                p[1] += p[3] * dt
-                p[4] -= dt * 1.4
-                if p[4] <= 0:
-                    state["fx"].remove(p)
-
             lbl_money.value = f"${int(state['money'])}"
             lbl_hash.value = f"{int(th)} MH/s"
             lbl_inc.value = f"+${inc:.2f}"
 
             tr = min(1.0, max(0.05, (state["temp"] - 25) / 80.0))
-            t_fill.height = int(145 * tr)
+            t_fill.height = int(135 * tr)
             t_fill.bgcolor = "#10B981" if state["temp"] < 75 else ("#F59E0B" if state["temp"] < 92 else "#EF4444")
             lbl_t.value = f"{int(state['temp'])} °C"
 
             pr = min(1.0, max(0.05, state["psu"]))
-            p_fill.height = int(145 * pr)
+            p_fill.height = int(135 * pr)
             p_fill.bgcolor = "#3B82F6" if state["psu"] < 0.85 else ("#F59E0B" if state["psu"] <= 1.0 else "#EF4444")
             lbl_p.value = f"{int(state['psu'] * 100)} %"
 
