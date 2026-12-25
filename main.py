@@ -9,6 +9,11 @@ import urllib.request
 import flet as ft
 import flet.canvas as cv
 import flet_webview as fwv
+import functools
+import http.server
+import os
+import socketserver
+import threading
 
 SUPABASE_URL = "https://nfcnyripxpipisgwnask.supabase.co"
 SUPABASE_KEY = "sb_publishable_eF-OQNVeq0QuyVayEADl5w_zgX2CiB0"
@@ -115,6 +120,15 @@ def sb_req(endpoint: str, method: str = "GET", data=None, headers=None):
         return {"_error": f"Ошибка БД ({e.code}): {e.read().decode('utf-8', errors='ignore')}"}
     except Exception as e:
         return {"_error": f"Нет сети: {e}"}
+
+    def start_assets_server():
+        assets_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=assets_path)
+        httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
+        port = httpd.server_address[1]
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        return port
+
 
 
 async def main(page: ft.Page):
@@ -237,18 +251,28 @@ async def main(page: ft.Page):
 
     # --- 3D-РЕНДЕР ПК ---
 # --- ИНТЕРАКТИВНЫЙ 3D-ПК (КАК В BLENDER) ---
-    pc_webview = fwv.WebView(
-        url="viewer.html",
-        width=275,
-        height=215,
-        expand=True,
-    )
-
+    # --- 3D-ПК (WebView на телефоне, 3D-рендер на Windows) ---
+    if page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS):
+        port = start_assets_server()
+        pc_view = fwv.WebView(
+            url=f"http://127.0.0.1:{port}/viewer.html",
+            width=275,
+            height=215,
+            expand=True,
+        )
+    else:
+        pc_view = ft.Image(
+            src="pc_case.png",
+            width=265,
+            height=205,
+            fit=ft.BoxFit.CONTAIN,
+        )
 
     pc_box = ft.Container(
-        content=pc_webview,
+        content=pc_view,
         width=275,
         height=215,
+        alignment=ft.Alignment.CENTER,
         border_radius=14,
         bgcolor="#161B26",
         border=ft.Border.all(1.5, "#38BDF8"),
