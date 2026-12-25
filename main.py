@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import functools
 import hashlib
 import http.server
@@ -84,16 +85,52 @@ PARTS = {
 
 SLOT_LABELS = {"GPU": "Видеокарта", "CPU": "Процессор", "COOLER": "Охлаждение", "PSU": "Блок питания"}
 
-def start_assets_server():
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    assets_path = os.path.join(base_dir, "assets")
-    if not os.path.exists(assets_path):
-        assets_path = os.path.join(os.path.dirname(base_dir), "assets")
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=assets_path)
-    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
-    port = httpd.server_address[1]
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    return port
+def build_3d_data_url():
+    # Ищем pc_model.glb во всех возможных папках Android/Windows
+    possible_paths = [
+        os.path.join(os.getcwd(), "assets", "pc_model.glb"),
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "pc_model.glb"),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "pc_model.glb"),
+        "assets/pc_model.glb",
+        "pc_model.glb",
+    ]
+    glb_path = next((p for p in possible_paths if os.path.exists(p)), None)
+    if not glb_path:
+        return None
+
+    with open(glb_path, "rb") as f:
+        glb_b64 = base64.b64encode(f.read()).decode("ascii")
+
+    html = f"""<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <style>
+    html, body {{ margin: 0; padding: 0; width: 100%; height: 100%; background: #161B26; overflow: hidden; }}
+    model-viewer {{ width: 100%; height: 100%; }}
+  </style>
+</head>
+<body>
+  <model-viewer
+    src="data:model/gltf-binary;base64,{glb_b64}"
+    environment-image="neutral"
+    camera-controls
+    auto-rotate
+    rotation-per-second="25deg"
+    shadow-intensity="1"
+    exposure="1.3"
+    interaction-prompt="none">
+  </model-viewer>
+  <script>
+    const s = document.createElement('script');
+    s.type = 'module';
+    s.src = 'https://googleapis.com' + '/ajax/libs/model-viewer/3.5.0/model-viewer.min.js';
+    document.head.appendChild(s);
+  </script>
+</body>
+</html>"""
+    html_b64 = base64.b64encode(html.encode("utf-8")).decode("ascii")
+    return f"data:text/html;base64,{html_b64}"
 
 def hash_pass(pwd: str) -> str:
     return hashlib.sha256(pwd.encode("utf-8")).hexdigest()
@@ -247,10 +284,11 @@ async def main(page: ft.Page):
     )
 
     # --- 3D-ПК ---
-    if page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS):
-        port = start_assets_server()
+    # --- 3D-ПК ---
+    data_url = build_3d_data_url() if page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS) else None
+    if data_url:
         pc_view = fwv.WebView(
-            url=f"http://127.0.0.1:{port}/viewer.html",
+            url=data_url,
             width=265,
             height=200,
             expand=True,
@@ -262,6 +300,7 @@ async def main(page: ft.Page):
             height=195,
             fit=ft.BoxFit.CONTAIN,
         )
+
 
     pc_box = ft.Container(
         content=pc_view,
