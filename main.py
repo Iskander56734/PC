@@ -121,13 +121,13 @@ def sb_req(endpoint: str, method: str = "GET", data=None, headers=None):
     except Exception as e:
         return {"_error": f"Нет сети: {e}"}
 
-    def start_assets_server():
-        assets_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
-        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=assets_path)
-        httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
-        port = httpd.server_address[1]
-        threading.Thread(target=httpd.serve_forever, daemon=True).start()
-        return port
+def start_assets_server():
+    assets_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=assets_path)
+    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    return port
 
 
 
