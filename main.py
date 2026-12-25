@@ -578,6 +578,7 @@ async def main(page: ft.Page):
     ], expand=True)
 
     # --- НАВИГАЦИЯ ---
+    # --- НАВИГАЦИЯ ---
     body = ft.Container(content=tab_build, expand=True)
 
     def go_tab(idx):
@@ -592,17 +593,20 @@ async def main(page: ft.Page):
             body.content = tab_top
         page.update()
 
-    app_view = ft.Column([
-        stats_bar,
-        body,
-        ft.Row([
-            ft.Button(content=ft.Text("🖥 Сборка", size=12), expand=True, on_click=lambda e: go_tab(0)),
-            ft.Button(content=ft.Text("🛒 Рынок", size=12), expand=True, on_click=lambda e: go_tab(1)),
-            ft.Button(content=ft.Text("🏆 Топ", size=12), expand=True, on_click=lambda e: go_tab(2)),
-        ], spacing=6),
-    ], expand=True, spacing=6)
+    app_view = ft.SafeArea(
+        content=ft.Column([
+            stats_bar,
+            body,
+            ft.Row([
+                ft.Button(content=ft.Text("🖥 Сборка", size=12), expand=True, on_click=lambda e: go_tab(0)),
+                ft.Button(content=ft.Text("🛒 Рынок", size=12), expand=True, on_click=lambda e: go_tab(1)),
+                ft.Button(content=ft.Text("🏆 Топ", size=12), expand=True, on_click=lambda e: go_tab(2)),
+            ], spacing=6),
+        ], expand=True, spacing=6),
+        expand=True,
+    )
 
-    page.add(auth_view)
+    page.add(ft.SafeArea(content=auth_view, expand=True))
 
     # --- ИГРОВОЙ ЦИКЛ ---
     dt = 0.05
