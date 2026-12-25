@@ -16,20 +16,19 @@
     model-viewer {
       width: 100%;
       height: 100%;
-      --poster-color: transparent;
     }
   </style>
 </head>
 <body>
   <model-viewer
     src="pc_model.glb"
+    environment-image="neutral"
     camera-controls
     touch-action="pan-y"
     auto-rotate
-    auto-rotate-delay="2000"
-    rotation-per-second="20deg"
-    shadow-intensity="1.2"
-    exposure="1.1"
+    rotation-per-second="25deg"
+    shadow-intensity="1"
+    exposure="1.3"
     interaction-prompt="none">
   </model-viewer>
 </body>
