@@ -300,19 +300,20 @@ async def main(page: ft.Page):
         gapless_playback=True,
     )
 
-    def on_pc_pan(e: ft.DragUpdateEvent):
+    def on_pc_drag(e: ft.DragUpdateEvent):
         if not has_360:
             return
-        state["drag_acc"] += e.local_delta.x
-        if abs(state["drag_acc"]) >= 12:
-            step = int(state["drag_acc"] // 12)
-            state["drag_acc"] -= step * 12
+        dx = e.local_delta.x if hasattr(e, "local_delta") and e.local_delta else getattr(e, "delta_x", 0)
+        state["drag_acc"] += dx
+        if abs(state["drag_acc"]) >= 10:
+            step = int(state["drag_acc"] // 10)
+            state["drag_acc"] -= step * 10
             state["frame"] = (state["frame"] + step) % TOTAL_FRAMES
             pc_view.src = f"pc_{state['frame']}.png"
             pc_view.update()
 
     pc_box = ft.GestureDetector(
-        on_pan_update=on_pc_pan,
+        on_horizontal_drag_update=on_pc_drag,
         content=ft.Container(
             content=pc_view,
             width=265,
