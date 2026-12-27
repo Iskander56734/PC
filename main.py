@@ -14,7 +14,6 @@ import urllib.parse
 import urllib.request
 import flet as ft
 import flet.canvas as cv
-import flet_webview as fwv
 
 SUPABASE_URL = "https://nfcnyripxpipisgwnask.supabase.co"
 SUPABASE_KEY = "sb_publishable_eF-OQNVeq0QuyVayEADl5w_zgX2CiB0"
