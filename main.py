@@ -300,36 +300,66 @@ async def main(page: ft.Page):
         gapless_playback=True,
     )
 
+    def rotate_step(step: int):
+        if not has_360:
+            return
+        state["frame"] = (state["frame"] + step) % TOTAL_FRAMES
+        pc_view.src = f"pc_{state['frame']}.png"
+        page.update()
+
     def on_pc_drag(e: ft.DragUpdateEvent):
         if not has_360:
             return
-        dx = e.local_delta.x if hasattr(e, "local_delta") and e.local_delta else getattr(e, "delta_x", 0)
-        state["drag_acc"] += dx
-        if abs(state["drag_acc"]) >= 10:
-            step = int(state["drag_acc"] // 10)
-            state["drag_acc"] -= step * 10
-            state["frame"] = (state["frame"] + step) % TOTAL_FRAMES
-            pc_view.src = f"pc_{state['frame']}.png"
-            pc_view.update()
+        dx = 0
+        if getattr(e, "local_delta", None) is not None:
+            dx = e.local_delta.x
+        elif getattr(e, "global_delta", None) is not None:
+            dx = e.global_delta.x
+        elif hasattr(e, "delta_x"):
+            dx = e.delta_x
 
-    pc_box = ft.GestureDetector(
-        on_horizontal_drag_update=on_pc_drag,
-        content=ft.Container(
-            content=pc_view,
-            width=265,
-            height=200,
-            alignment=ft.Alignment.CENTER,
-            border_radius=14,
-            bgcolor="#161B26",
-            border=ft.Border.all(1.5, "#38BDF8"),
-        ),
+        state["drag_acc"] += dx
+        if abs(state["drag_acc"]) >= 8:
+            step = int(state["drag_acc"] // 8)
+            state["drag_acc"] -= step * 8
+            rotate_step(step)
+
+    pc_box = ft.Column(
+        [
+            ft.GestureDetector(
+                drag_interval=15,
+                on_horizontal_drag_update=on_pc_drag,
+                on_pan_update=on_pc_drag,
+                content=ft.Container(
+                    content=pc_view,
+                    width=265,
+                    height=180,
+                    alignment=ft.Alignment.CENTER,
+                    border_radius=14,
+                    bgcolor="#161B26",
+                    border=ft.Border.all(1.5, "#38BDF8"),
+                ),
+            ),
+
+            ft.Row(
+                [
+                    ft.IconButton(ft.Icons.ROTATE_LEFT, icon_size=18, on_click=lambda e: rotate_step(-1)),
+                    ft.Text("360°", size=11, color="#94A3B8"),
+                    ft.IconButton(ft.Icons.ROTATE_RIGHT, icon_size=18, on_click=lambda e: rotate_step(1)),
+                ],
+                alignment=ft.MainAxisAlignment.CENTER,
+                spacing=12,
+            ),
+        ],
+        spacing=2,
+        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
     )
 
     def render_pc():
         t = state["temp"]
         pc_view.opacity = 0.35 if state["boom"] else 1.0
         col = "#475569" if state["boom"] else ("#38BDF8" if t < 75 else ("#F59E0B" if t < 92 else "#EF4444"))
-        pc_box.content.border = ft.Border.all(2 if t >= 92 else 1.5, col)
+        pc_box.controls[0].content.border = ft.Border.all(2 if t >= 92 else 1.5, col)
 
     def explode(reason):
         state["boom"] = True
