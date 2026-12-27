@@ -1,21 +1,15 @@
 import asyncio
-import base64
-import functools
 import hashlib
-import http.server
 import json
 import os
 import random
-import socketserver
-import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import flet as ft
-import flet.canvas as cv
 
-SUPABASE_URL = "https://nfcnyripxpipisgwnask.supabase.co"
+SUPABASE_URL = "https://" + "nfcnyripxpipisgwnask" + ".supabase.co"
 SUPABASE_KEY = "sb_publishable_eF-OQNVeq0QuyVayEADl5w_zgX2CiB0"
 
 PARTS = {
@@ -84,55 +78,10 @@ PARTS = {
 
 SLOT_LABELS = {"GPU": "Видеокарта", "CPU": "Процессор", "COOLER": "Охлаждение", "PSU": "Блок питания"}
 
-def build_3d_data_url():
-    # Ищем pc_model.glb во всех возможных папках Android/Windows
-    possible_paths = [
-        os.path.join(os.getcwd(), "assets", "pc_model.glb"),
-        os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "pc_model.glb"),
-        os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "pc_model.glb"),
-        "assets/pc_model.glb",
-        "pc_model.glb",
-    ]
-    glb_path = next((p for p in possible_paths if os.path.exists(p)), None)
-    if not glb_path:
-        return None
-
-    with open(glb_path, "rb") as f:
-        glb_b64 = base64.b64encode(f.read()).decode("ascii")
-
-    html = f"""<!DOCTYPE html>
-<html>
-<head>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <style>
-    html, body {{ margin: 0; padding: 0; width: 100%; height: 100%; background: #161B26; overflow: hidden; }}
-    model-viewer {{ width: 100%; height: 100%; }}
-  </style>
-</head>
-<body>
-  <model-viewer
-    src="data:model/gltf-binary;base64,{glb_b64}"
-    environment-image="neutral"
-    camera-controls
-    auto-rotate
-    rotation-per-second="25deg"
-    shadow-intensity="1"
-    exposure="1.3"
-    interaction-prompt="none">
-  </model-viewer>
-  <script>
-    const s = document.createElement('script');
-    s.type = 'module';
-    s.src = 'https://googleapis.com' + '/ajax/libs/model-viewer/3.5.0/model-viewer.min.js';
-    document.head.appendChild(s);
-  </script>
-</body>
-</html>"""
-    html_b64 = base64.b64encode(html.encode("utf-8")).decode("ascii")
-    return f"data:text/html;base64,{html_b64}"
 
 def hash_pass(pwd: str) -> str:
     return hashlib.sha256(pwd.encode("utf-8")).hexdigest()
+
 
 def get_cond(wear: float):
     if wear >= 85:
@@ -143,9 +92,10 @@ def get_cond(wear: float):
         return "Изношена", "#F97316"
     return "Сломана!", "#EF4444"
 
+
 def sb_req(endpoint: str, method: str = "GET", data=None, headers=None):
     if not SUPABASE_URL or not SUPABASE_KEY:
-        return {"_error": "Вставь SUPABASE_KEY в 18-ю строку кода!"}
+        return {"_error": "Вставь SUPABASE_KEY в код!"}
     url = f"{SUPABASE_URL.rstrip('/')}/rest/v1/{endpoint}"
     body = json.dumps(data).encode("utf-8") if data is not None else None
     req = urllib.request.Request(url, data=body, method=method)
@@ -164,6 +114,7 @@ def sb_req(endpoint: str, method: str = "GET", data=None, headers=None):
         return {"_error": f"Ошибка БД ({e.code}): {e.read().decode('utf-8', errors='ignore')}"}
     except Exception as e:
         return {"_error": f"Нет сети: {e}"}
+
 
 async def main(page: ft.Page):
     page.title = "PC Overclock Online"
@@ -186,7 +137,8 @@ async def main(page: ft.Page):
         "user": "", "pwd": "", "money": 150.0,
         "inv": def_inv(), "eq": {"CPU": "c0", "GPU": "g0", "COOLER": "o0", "PSU": "p0"},
         "slot": "GPU", "temp": 34.0, "psu": 0.35, "oc": 1.0,
-        "boom": False, "fx": [], "hash": 0.0, "lots": [], "top": [],
+        "boom": False, "hash": 0.0, "lots": [], "top": [],
+        "frame": 0, "drag_acc": 0.0,
     }
 
     def eq_item(slot):
@@ -261,10 +213,10 @@ async def main(page: ft.Page):
         page.controls.clear()
         page.add(app_view)
         draw_inv_shop()
+        check_payouts()
         load_market()
         load_top()
         page.update()
-
     auth_view = ft.Container(
         content=ft.Column([
             ft.Text("⚡ PC OVERCLOCK ONLINE", size=24, weight=ft.FontWeight.BOLD, color="#38BDF8"),
@@ -282,14 +234,8 @@ async def main(page: ft.Page):
         expand=True, padding=20,
     )
 
-    # --- 3D-ПК ---
-    # --- 3D-ПК ---
-    # --- 3D-ПК С ВРАЩЕНИЕМ ПАЛЬЦЕМ (24 КАДРА ИЗ BLENDER) ---
+    # --- 3D-ПК С ВРАЩЕНИЕМ ПАЛЬЦЕМ (23 КАДРА ИЗ BLENDER) ---
     TOTAL_FRAMES = 23
-    state["frame"] = 0
-    state["drag_acc"] = 0.0
-
-    # Если кадры pc_0.png ... pc_23.png есть в assets, крутим их; иначе берём pc_case.png
     has_360 = os.path.exists(os.path.join("assets", "pc_0.png")) or os.path.exists("assets/pc_0.png")
 
     pc_view = ft.Image(
@@ -310,26 +256,19 @@ async def main(page: ft.Page):
     def on_pc_drag(e: ft.DragUpdateEvent):
         if not has_360:
             return
-        dx = 0
-        if getattr(e, "local_delta", None) is not None:
-            dx = e.local_delta.x
-        elif getattr(e, "global_delta", None) is not None:
-            dx = e.global_delta.x
-        elif hasattr(e, "delta_x"):
-            dx = e.delta_x
-
+        dx = e.local_delta.x if getattr(e, "local_delta", None) is not None else 0.0
         state["drag_acc"] += dx
-        if abs(state["drag_acc"]) >= 8:
-            step = int(state["drag_acc"] // 8)
-            state["drag_acc"] -= step * 8
+        if abs(state["drag_acc"]) >= 7:
+            step = int(state["drag_acc"] // 7)
+            state["drag_acc"] -= step * 7
             rotate_step(step)
 
     pc_box = ft.Column(
         [
             ft.GestureDetector(
-                drag_interval=15,
+                drag_interval=10,
+                on_horizontal_drag_start=lambda e: state.update({"drag_acc": 0.0}),
                 on_horizontal_drag_update=on_pc_drag,
-                on_pan_update=on_pc_drag,
                 content=ft.Container(
                     content=pc_view,
                     width=265,
@@ -340,7 +279,6 @@ async def main(page: ft.Page):
                     border=ft.Border.all(1.5, "#38BDF8"),
                 ),
             ),
-
             ft.Row(
                 [
                     ft.IconButton(ft.Icons.ROTATE_LEFT, icon_size=18, on_click=lambda e: rotate_step(-1)),
@@ -445,25 +383,54 @@ async def main(page: ft.Page):
         s = state["slot"]
         if state["eq"][s] == uid:
             return
-        for i, it in enumerate(state["inv"]):
-            if it["uid"] == uid:
-                bp = max(50, PARTS[s][it["idx"]][1])
-                price = int(bp * (0.3 + 0.5 * (it["wear"] / 100.0)))
-                lot = {
-                    "id": f"l_{int(time.time())}_{random.randint(10, 99)}",
-                    "seller": state["user"],
-                    "slot": s,
-                    "idx": it["idx"],
-                    "wear": round(it["wear"], 1),
-                    "price": price,
-                }
-                state["inv"].pop(i)
-                sb_req("market", "POST", lot)
-                save_cloud()
-                draw_inv_shop()
-                load_market()
-                break
+        target = next((it for it in state["inv"] if it["uid"] == uid), None)
+        if not target:
+            return
 
+        bp = max(50, PARTS[s][target["idx"]][1])
+        rec_price = max(10, int(bp * (0.35 + 0.5 * (target["wear"] / 100.0))))
+        price_in = ft.TextField(
+            label="Цена продажи ($)",
+            value=str(rec_price),
+            keyboard_type=ft.KeyboardType.NUMBER,
+            bgcolor="#1A202C",
+            border_color="#38BDF8",
+        )
+
+        def confirm_sell(e):
+            raw = "".join(ch for ch in (price_in.value or "") if ch.isdigit())
+            price = max(1, min(10_000_000, int(raw))) if raw else rec_price
+            page.pop_dialog()
+            for i, it in enumerate(state["inv"]):
+                if it["uid"] == uid:
+                    lot = {
+                        "id": f"l_{int(time.time())}_{random.randint(100, 999)}",
+                        "seller": state["user"],
+                        "slot": s,
+                        "idx": it["idx"],
+                        "wear": round(it["wear"], 1),
+                        "price": price,
+                    }
+                    state["inv"].pop(i)
+                    sb_req("market", "POST", lot)
+                    save_cloud()
+                    draw_inv_shop()
+                    load_market()
+                    break
+
+        dlg = ft.AlertDialog(
+            title=ft.Text(f"Продать {PARTS[s][target['idx']][0]}", size=15),
+            content=price_in,
+            actions=[
+                ft.TextButton("Отмена", on_click=lambda e: page.pop_dialog()),
+                ft.Button(
+                    content=ft.Text("Выставить"),
+                    style=ft.ButtonStyle(bgcolor="#10B981", color="#FFF"),
+                    on_click=confirm_sell,
+                ),
+            ],
+        )
+        page.show_dialog(dlg)
     def buy_new(s, idx):
         price = PARTS[s][idx][1]
         if state["money"] >= price:
@@ -552,32 +519,63 @@ async def main(page: ft.Page):
         ft.Row([ft.Container(content=btn_act, expand=True)]),
     ], scroll=ft.ScrollMode.AUTO, spacing=6, expand=True)
 
-    # --- РЫНОК ---
+    # --- РЫНОК И ВЫПЛАТЫ ---
     mkt_col = ft.Column(spacing=8, scroll=ft.ScrollMode.AUTO, expand=True)
 
-    def buy_lot(lot):
-        if state["money"] >= lot["price"]:
-            res = sb_req(
-                f"market?id=eq.{urllib.parse.quote(str(lot['id']))}",
+    def check_payouts():
+        if not state["user"]:
+            return
+        q_user = urllib.parse.quote(state["user"])
+        res = sb_req(f"payouts?seller=eq.{q_user}&select=*")
+        if not isinstance(res, list) or len(res) == 0:
+            return
+        total = 0
+        for p in res:
+            del_r = sb_req(
+                f"payouts?id=eq.{urllib.parse.quote(str(p['id']))}",
                 "DELETE",
                 headers={"Prefer": "return=representation"},
             )
-            if not isinstance(res, list) or len(res) == 0:
-                load_market()
-                return
-            state["money"] -= lot["price"]
-            state["inv"].append({
-                "uid": f"m_{int(time.time() * 1000)}_{random.randint(10, 99)}",
-                "slot": lot["slot"],
-                "idx": lot["idx"],
-                "wear": lot["wear"],
-            })
+            if isinstance(del_r, list) and len(del_r) > 0:
+                total += int(p.get("amount", 0))
+        if total > 0:
+            state["money"] += total
             save_cloud()
+            page.show_dialog(ft.SnackBar(content=ft.Text(f"💰 Продано на рынке! Получено +${total}"), bgcolor="#10B981"))
+
+    def buy_lot(lot):
+        mine = lot["seller"] == state["user"]
+        if not mine and state["money"] < lot["price"]:
+            return
+        res = sb_req(
+            f"market?id=eq.{urllib.parse.quote(str(lot['id']))}",
+            "DELETE",
+            headers={"Prefer": "return=representation"},
+        )
+        if not isinstance(res, list) or len(res) == 0:
             load_market()
-            draw_inv_shop()
-            page.update()
+            return
+        if not mine:
+            state["money"] -= lot["price"]
+            sb_req("payouts", "POST", {
+                "id": f"p_{int(time.time() * 1000)}_{random.randint(100, 999)}",
+                "seller": lot["seller"],
+                "amount": int(lot["price"]),
+                "item_info": PARTS[lot["slot"]][lot["idx"]][0],
+            })
+        state["inv"].append({
+            "uid": f"m_{int(time.time() * 1000)}_{random.randint(10, 99)}",
+            "slot": lot["slot"],
+            "idx": lot["idx"],
+            "wear": lot["wear"],
+        })
+        save_cloud()
+        load_market()
+        draw_inv_shop()
+        page.update()
 
     def load_market(e=None):
+        check_payouts()
         rem = sb_req("market?select=*&order=created_at.desc")
         state["lots"] = rem if isinstance(rem, list) else []
         cards = []
@@ -730,6 +728,7 @@ async def main(page: ft.Page):
             sync_t += dt
             if sync_t >= 15.0:
                 sync_t = 0.0
+                check_payouts()
                 save_cloud()
 
         await asyncio.sleep(dt)
