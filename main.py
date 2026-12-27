@@ -285,38 +285,51 @@ async def main(page: ft.Page):
 
     # --- 3D-ПК ---
     # --- 3D-ПК ---
-    data_url = build_3d_data_url() if page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS) else None
-    if data_url:
-        pc_view = fwv.WebView(
-            url=data_url,
+    # --- 3D-ПК С ВРАЩЕНИЕМ ПАЛЬЦЕМ (24 КАДРА ИЗ BLENDER) ---
+    TOTAL_FRAMES = 23
+    state["frame"] = 0
+    state["drag_acc"] = 0.0
+
+    # Если кадры pc_0.png ... pc_23.png есть в assets, крутим их; иначе берём pc_case.png
+    has_360 = os.path.exists(os.path.join("assets", "pc_0.png")) or os.path.exists("assets/pc_0.png")
+
+    pc_view = ft.Image(
+        src="pc_0.png" if has_360 else "pc_case.png",
+        width=260,
+        height=195,
+        fit=ft.BoxFit.CONTAIN,
+        gapless_playback=True,
+    )
+
+    def on_pc_pan(e: ft.DragUpdateEvent):
+        if not has_360:
+            return
+        state["drag_acc"] += e.local_delta.x
+        if abs(state["drag_acc"]) >= 12:
+            step = int(state["drag_acc"] // 12)
+            state["drag_acc"] -= step * 12
+            state["frame"] = (state["frame"] + step) % TOTAL_FRAMES
+            pc_view.src = f"pc_{state['frame']}.png"
+            pc_view.update()
+
+    pc_box = ft.GestureDetector(
+        on_pan_update=on_pc_pan,
+        content=ft.Container(
+            content=pc_view,
             width=265,
             height=200,
-            expand=True,
-        )
-    else:
-        pc_view = ft.Image(
-            src="pc_case.png",
-            width=260,
-            height=195,
-            fit=ft.BoxFit.CONTAIN,
-        )
-
-
-    pc_box = ft.Container(
-        content=pc_view,
-        width=265,
-        height=200,
-        alignment=ft.Alignment.CENTER,
-        border_radius=14,
-        bgcolor="#161B26",
-        border=ft.Border.all(1.5, "#38BDF8"),
-        clip_behavior=ft.ClipBehavior.ANTI_ALIAS,
+            alignment=ft.Alignment.CENTER,
+            border_radius=14,
+            bgcolor="#161B26",
+            border=ft.Border.all(1.5, "#38BDF8"),
+        ),
     )
 
     def render_pc():
         t = state["temp"]
+        pc_view.opacity = 0.35 if state["boom"] else 1.0
         col = "#475569" if state["boom"] else ("#38BDF8" if t < 75 else ("#F59E0B" if t < 92 else "#EF4444"))
-        pc_box.border = ft.Border.all(2 if t >= 92 else 1.5, col)
+        pc_box.content.border = ft.Border.all(2 if t >= 92 else 1.5, col)
 
     def explode(reason):
         state["boom"] = True
