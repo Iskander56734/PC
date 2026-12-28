@@ -235,11 +235,11 @@ async def main(page: ft.Page):
     )
 
     # --- 3D-ПК С ВРАЩЕНИЕМ ПАЛЬЦЕМ (23 КАДРА ИЗ BLENDER) ---
+    # --- 3D-ПК С ВРАЩЕНИЕМ ПАЛЬЦЕМ (23 КАДРА ИЗ BLENDER) ---
     TOTAL_FRAMES = 23
-    has_360 = os.path.exists(os.path.join("assets", "pc_0.png")) or os.path.exists("assets/pc_0.png")
 
     pc_view = ft.Image(
-        src="pc_0.png" if has_360 else "pc_case.png",
+        src="pc_0.png",
         width=260,
         height=195,
         fit=ft.BoxFit.CONTAIN,
@@ -247,16 +247,16 @@ async def main(page: ft.Page):
     )
 
     def rotate_step(step: int):
-        if not has_360:
-            return
         state["frame"] = (state["frame"] + step) % TOTAL_FRAMES
         pc_view.src = f"pc_{state['frame']}.png"
-        page.update()
+        pc_view.update()
 
     def on_pc_drag(e: ft.DragUpdateEvent):
-        if not has_360:
-            return
-        dx = e.local_delta.x if getattr(e, "local_delta", None) is not None else 0.0
+        dx = 0.0
+        if getattr(e, "local_delta", None) is not None:
+            dx = e.local_delta.x
+        elif getattr(e, "primary_delta", None) is not None:
+            dx = e.primary_delta
         state["drag_acc"] += dx
         if abs(state["drag_acc"]) >= 7:
             step = int(state["drag_acc"] // 7)
@@ -281,17 +281,18 @@ async def main(page: ft.Page):
             ),
             ft.Row(
                 [
-                    ft.IconButton(ft.Icons.ROTATE_LEFT, icon_size=18, on_click=lambda e: rotate_step(-1)),
-                    ft.Text("360°", size=11, color="#94A3B8"),
-                    ft.IconButton(ft.Icons.ROTATE_RIGHT, icon_size=18, on_click=lambda e: rotate_step(1)),
+                    ft.IconButton(ft.Icons.ROTATE_LEFT, icon_size=22, on_click=lambda e: rotate_step(-1)),
+                    ft.Text("360°", size=12, color="#94A3B8"),
+                    ft.IconButton(ft.Icons.ROTATE_RIGHT, icon_size=22, on_click=lambda e: rotate_step(1)),
                 ],
                 alignment=ft.MainAxisAlignment.CENTER,
-                spacing=12,
+                spacing=16,
             ),
         ],
         spacing=2,
         horizontal_alignment=ft.CrossAxisAlignment.CENTER,
     )
+
 
     def render_pc():
         t = state["temp"]
