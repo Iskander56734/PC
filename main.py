@@ -236,20 +236,37 @@ async def main(page: ft.Page):
 
     # --- 3D-ПК С ВРАЩЕНИЕМ ПАЛЬЦЕМ (23 КАДРА ИЗ BLENDER) ---
     # --- 3D-ПК С ВРАЩЕНИЕМ ПАЛЬЦЕМ (23 КАДРА ИЗ BLENDER) ---
-    TOTAL_FRAMES = 23
+    # --- 3D-ПК С ПЛАВНЫМ ВРАЩЕНИЕМ И ИНЕРЦИЕЙ (50 КАДРОВ WEBP) ---
+    # --- 3D-ПК С ПЛАВНЫМ ВРАЩЕНИЕМ И ИНЕРЦИЕЙ (50 КАДРОВ WEBP) ---
+    TOTAL_FRAMES = 50
+    state["vel"] = 0.0
+    state["frame_f"] = 0.0
 
-    pc_view = ft.Image(
-        src="pc_0.png",
-        width=260,
-        height=195,
-        fit=ft.BoxFit.CONTAIN,
-        gapless_playback=True,
-    )
+    pc_frames = [
+        ft.Image(
+            src=f"pc_{i}.webp",
+            width=260,
+            height=195,
+            fit=ft.BoxFit.CONTAIN,
+            opacity=1.0 if i == 0 else 0.0,
+            gapless_playback=True,
+        )
+        for i in range(TOTAL_FRAMES)
+    ]
+
+    pc_stack = ft.Stack(pc_frames, width=260, height=195)
+
+    def set_frame(idx: int):
+        new_f = idx % TOTAL_FRAMES
+        if new_f != state["frame"]:
+            pc_frames[state["frame"]].opacity = 0.0
+            pc_frames[new_f].opacity = 1.0
+            state["frame"] = new_f
 
     def rotate_step(step: int):
-        state["frame"] = (state["frame"] + step) % TOTAL_FRAMES
-        pc_view.src = f"pc_{state['frame']}.png"
-        pc_view.update()
+        state["vel"] = step * 0.65
+        state["frame_f"] = (state["frame_f"] + step) % TOTAL_FRAMES
+        set_frame(int(state["frame_f"]))
 
     def on_pc_drag(e: ft.DragUpdateEvent):
         dx = 0.0
@@ -257,20 +274,19 @@ async def main(page: ft.Page):
             dx = e.local_delta.x
         elif getattr(e, "primary_delta", None) is not None:
             dx = e.primary_delta
-        state["drag_acc"] += dx
-        if abs(state["drag_acc"]) >= 7:
-            step = int(state["drag_acc"] // 7)
-            state["drag_acc"] -= step * 7
-            rotate_step(step)
+        delta_f = dx / 6.5
+        state["frame_f"] = (state["frame_f"] + delta_f) % TOTAL_FRAMES
+        state["vel"] = delta_f * 0.7
+        set_frame(int(state["frame_f"]))
 
     pc_box = ft.Column(
         [
             ft.GestureDetector(
-                drag_interval=10,
-                on_horizontal_drag_start=lambda e: state.update({"drag_acc": 0.0}),
+                drag_interval=16,
+                on_horizontal_drag_start=lambda e: state.update({"vel": 0.0}),
                 on_horizontal_drag_update=on_pc_drag,
                 content=ft.Container(
-                    content=pc_view,
+                    content=pc_stack,
                     width=265,
                     height=180,
                     alignment=ft.Alignment.CENTER,
@@ -293,12 +309,12 @@ async def main(page: ft.Page):
         horizontal_alignment=ft.CrossAxisAlignment.CENTER,
     )
 
-
     def render_pc():
         t = state["temp"]
-        pc_view.opacity = 0.35 if state["boom"] else 1.0
+        pc_stack.opacity = 0.35 if state["boom"] else 1.0
         col = "#475569" if state["boom"] else ("#38BDF8" if t < 75 else ("#F59E0B" if t < 92 else "#EF4444"))
         pc_box.controls[0].content.border = ft.Border.all(2 if t >= 92 else 1.5, col)
+
 
     def explode(reason):
         state["boom"] = True
@@ -672,6 +688,7 @@ async def main(page: ft.Page):
     page.add(ft.SafeArea(content=auth_view, expand=True))
 
     # --- ИГРОВОЙ ЦИКЛ ---
+    # --- ИГРОВОЙ ЦИКЛ ---
     dt = 0.05
     sync_t = 0.0
     while True:
@@ -722,6 +739,11 @@ async def main(page: ft.Page):
             p_fill.height = int(135 * pr)
             p_fill.bgcolor = "#3B82F6" if state["psu"] < 0.85 else ("#F59E0B" if state["psu"] <= 1.0 else "#EF4444")
             lbl_p.value = f"{int(state['psu'] * 100)} %"
+
+            if abs(state["vel"]) > 0.01:
+                state["frame_f"] = (state["frame_f"] + state["vel"]) % TOTAL_FRAMES
+                set_frame(int(state["frame_f"]))
+                state["vel"] *= 0.88
 
             render_pc()
             page.update()
