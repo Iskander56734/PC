@@ -117,7 +117,7 @@ def sb_req(endpoint: str, method: str = "GET", data=None, headers=None):
 
 
 async def main(page: ft.Page):
-    page.title = "PC Overclock Online"
+    page.title = "PC-Simulator"
     page.theme_mode = ft.ThemeMode.DARK
     page.bgcolor = "#12151E"
     page.padding = 10
@@ -219,7 +219,7 @@ async def main(page: ft.Page):
         page.update()
     auth_view = ft.Container(
         content=ft.Column([
-            ft.Text("⚡ PC OVERCLOCK ONLINE", size=24, weight=ft.FontWeight.BOLD, color="#38BDF8"),
+            ft.Text("⚡ PC-Simulator", size=24, weight=ft.FontWeight.BOLD, color="#38BDF8"),
             ft.Text("Единый аккаунт для ПК и телефона + живой рынок игроков", size=12, color="#94A3B8", text_align=ft.TextAlign.CENTER),
             in_nick, in_pass, lbl_auth,
             ft.Row([
@@ -238,9 +238,11 @@ async def main(page: ft.Page):
     # --- 3D-ПК С ВРАЩЕНИЕМ ПАЛЬЦЕМ (23 КАДРА ИЗ BLENDER) ---
     # --- 3D-ПК С ПЛАВНЫМ ВРАЩЕНИЕМ И ИНЕРЦИЕЙ (50 КАДРОВ WEBP) ---
     # --- 3D-ПК С ПЛАВНЫМ ВРАЩЕНИЕМ И ИНЕРЦИЕЙ (50 КАДРОВ WEBP) ---
-    TOTAL_FRAMES = 50
+    # --- 3D-ПК С ПЛАВНЫМ ВРАЩЕНИЕМ И ИНЕРЦИЕЙ (100 КАДРОВ WEBP) ---
+    TOTAL_FRAMES = 100
     state["vel"] = 0.0
     state["frame_f"] = 0.0
+    state["target_f"] = 0.0
 
     pc_frames = [
         ft.Image(
@@ -259,14 +261,12 @@ async def main(page: ft.Page):
     def set_frame(idx: int):
         new_f = idx % TOTAL_FRAMES
         if new_f != state["frame"]:
-            pc_frames[state["frame"]].opacity = 0.0
             pc_frames[new_f].opacity = 1.0
+            pc_frames[state["frame"]].opacity = 0.0
             state["frame"] = new_f
 
     def rotate_step(step: int):
-        state["vel"] = step * 0.65
-        state["frame_f"] = (state["frame_f"] + step) % TOTAL_FRAMES
-        set_frame(int(state["frame_f"]))
+        state["target_f"] += step * 2.5
 
     def on_pc_drag(e: ft.DragUpdateEvent):
         dx = 0.0
@@ -274,16 +274,14 @@ async def main(page: ft.Page):
             dx = e.local_delta.x
         elif getattr(e, "primary_delta", None) is not None:
             dx = e.primary_delta
-        delta_f = dx / 6.5
-        state["frame_f"] = (state["frame_f"] + delta_f) % TOTAL_FRAMES
-        state["vel"] = delta_f * 0.7
-        set_frame(int(state["frame_f"]))
+        # Ограничиваем рывок пальца, чтобы не перебрасывало на другой бок
+        dx = max(-25.0, min(25.0, dx))
+        state["target_f"] += dx / 5.0
 
     pc_box = ft.Column(
         [
             ft.GestureDetector(
                 drag_interval=16,
-                on_horizontal_drag_start=lambda e: state.update({"vel": 0.0}),
                 on_horizontal_drag_update=on_pc_drag,
                 content=ft.Container(
                     content=pc_stack,
@@ -291,15 +289,19 @@ async def main(page: ft.Page):
                     height=180,
                     alignment=ft.Alignment.CENTER,
                     border_radius=14,
-                    bgcolor="#161B26",
+                    gradient=ft.LinearGradient(
+                        begin=ft.Alignment.TOP_CENTER,
+                        end=ft.Alignment.BOTTOM_CENTER,
+                        colors=["#263147", "#141923"],
+                    ),
                     border=ft.Border.all(1.5, "#38BDF8"),
                 ),
             ),
             ft.Row(
                 [
-                    ft.IconButton(ft.Icons.ROTATE_LEFT, icon_size=22, on_click=lambda e: rotate_step(-1)),
+                    ft.IconButton(ft.Icons.ROTATE_LEFT, icon_size=22, on_click=lambda e: rotate_step(-2)),
                     ft.Text("360°", size=12, color="#94A3B8"),
-                    ft.IconButton(ft.Icons.ROTATE_RIGHT, icon_size=22, on_click=lambda e: rotate_step(1)),
+                    ft.IconButton(ft.Icons.ROTATE_RIGHT, icon_size=22, on_click=lambda e: rotate_step(2)),
                 ],
                 alignment=ft.MainAxisAlignment.CENTER,
                 spacing=16,
@@ -314,6 +316,7 @@ async def main(page: ft.Page):
         pc_stack.opacity = 0.35 if state["boom"] else 1.0
         col = "#475569" if state["boom"] else ("#38BDF8" if t < 75 else ("#F59E0B" if t < 92 else "#EF4444"))
         pc_box.controls[0].content.border = ft.Border.all(2 if t >= 92 else 1.5, col)
+
 
 
     def explode(reason):
@@ -740,10 +743,10 @@ async def main(page: ft.Page):
             p_fill.bgcolor = "#3B82F6" if state["psu"] < 0.85 else ("#F59E0B" if state["psu"] <= 1.0 else "#EF4444")
             lbl_p.value = f"{int(state['psu'] * 100)} %"
 
-            if abs(state["vel"]) > 0.01:
-                state["frame_f"] = (state["frame_f"] + state["vel"]) % TOTAL_FRAMES
-                set_frame(int(state["frame_f"]))
-                state["vel"] *= 0.88
+            diff = state["target_f"] - state["frame_f"]
+            if abs(diff) > 0.05:
+                state["frame_f"] += diff * 0.25
+                set_frame(int(round(state["frame_f"])))
 
             render_pc()
             page.update()
