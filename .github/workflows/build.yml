@@ -36,5 +36,5 @@ jobs:
       - name: Загрузка готового APK в артефакты
         uses: actions/upload-artifact@v4
         with:
-          name: PC-Overclock-APK
+          name: PC-Simulator-APK
           path: build/apk/*.apk
