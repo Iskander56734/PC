@@ -239,31 +239,59 @@ async def main(page: ft.Page):
     # --- 3D-ПК С ПЛАВНЫМ ВРАЩЕНИЕМ И ИНЕРЦИЕЙ (50 КАДРОВ WEBP) ---
     # --- 3D-ПК С ПЛАВНЫМ ВРАЩЕНИЕМ И ИНЕРЦИЕЙ (50 КАДРОВ WEBP) ---
     # --- 3D-ПК С ПЛАВНЫМ ВРАЩЕНИЕМ И ИНЕРЦИЕЙ (100 КАДРОВ WEBP) ---
+    # --- 3D-ПК С АВТО-СМЕНОЙ КОРПУСА ПРИ УСТАНОВКЕ RTX 5090 ---
     TOTAL_FRAMES = 100
+    PRO_FRAMES = 100
+    IDX_5090 = len(PARTS["GPU"]) - 1  # Последняя видеокарта в списке (RTX 5090 32GB)
+
     state["vel"] = 0.0
     state["frame_f"] = 0.0
     state["target_f"] = 0.0
+    state["is_pro"] = False
 
-    pc_frames = [
-        ft.Image(
-            src=f"pc_{i}.webp",
-            width=260,
-            height=195,
-            fit=ft.BoxFit.CONTAIN,
-            opacity=1.0 if i == 0 else 0.0,
-            gapless_playback=True,
-        )
-        for i in range(TOTAL_FRAMES)
-    ]
+    def make_frames(prefix: str, count: int):
+        return [
+            ft.Image(
+                src=f"{prefix}_{i}.webp",
+                width=260,
+                height=195,
+                fit=ft.BoxFit.CONTAIN,
+                opacity=1.0 if i == 0 else 0.0,
+                gapless_playback=True,
+            )
+            for i in range(count)
+        ]
 
-    pc_stack = ft.Stack(pc_frames, width=260, height=195)
+    base_frames = make_frames("pc", TOTAL_FRAMES)
+    pro_frames = None  # Загрузим при установке RTX 5090, чтобы не грузить память заранее
+
+    pc_stack = ft.Stack(base_frames, width=260, height=195)
+
+    def active_frames():
+        return pro_frames if (state["is_pro"] and pro_frames) else base_frames
 
     def set_frame(idx: int):
-        new_f = idx % TOTAL_FRAMES
-        if new_f != state["frame"]:
-            pc_frames[new_f].opacity = 1.0
-            pc_frames[state["frame"]].opacity = 0.0
-            state["frame"] = new_f
+        frames = active_frames()
+        cnt = len(frames)
+        new_f = idx % cnt
+        old_f = state["frame"] % cnt
+        if new_f != old_f:
+            frames[new_f].opacity = 1.0
+            frames[old_f].opacity = 0.0
+        state["frame"] = new_f
+
+    def sync_case_model():
+        nonlocal pro_frames
+        has_5090 = eq_item("GPU")["idx"] == IDX_5090
+        if has_5090 != state["is_pro"]:
+            state["is_pro"] = has_5090
+            if has_5090 and pro_frames is None:
+                pro_frames = make_frames("pc_pro", PRO_FRAMES)
+            frames = active_frames()
+            cur = state["frame"] % len(frames)
+            for i, img in enumerate(frames):
+                img.opacity = 1.0 if i == cur else 0.0
+            pc_stack.controls = frames
 
     def rotate_step(step: int):
         state["target_f"] += step * 2.5
@@ -274,7 +302,6 @@ async def main(page: ft.Page):
             dx = e.local_delta.x
         elif getattr(e, "primary_delta", None) is not None:
             dx = e.primary_delta
-        # Ограничиваем рывок пальца, чтобы не перебрасывало на другой бок
         dx = max(-25.0, min(25.0, dx))
         state["target_f"] += dx / 5.0
 
@@ -312,11 +339,16 @@ async def main(page: ft.Page):
     )
 
     def render_pc():
+        sync_case_model()
         t = state["temp"]
         pc_stack.opacity = 0.35 if state["boom"] else 1.0
-        col = "#475569" if state["boom"] else ("#38BDF8" if t < 75 else ("#F59E0B" if t < 92 else "#EF4444"))
-        pc_box.controls[0].content.border = ft.Border.all(2 if t >= 92 else 1.5, col)
-
+        if state["boom"]:
+            col = "#475569"
+        elif state["is_pro"]:
+            col = "#A855F7" if t < 85 else "#EF4444"  # Неоновая рамка для кастомной сборки с 5090
+        else:
+            col = "#38BDF8" if t < 75 else ("#F59E0B" if t < 92 else "#EF4444")
+        pc_box.controls[0].content.border = ft.Border.all(2 if (t >= 92 or state["is_pro"]) else 1.5, col)
 
 
     def explode(reason):
